@@ -101,7 +101,7 @@ export async function readMessageContent(req, res) {
     return null;
   };
 
-  const text = (req.body.text || "").trim();
+  const text = (req.body.text || "").replace(/\r\n/g, "\n").trim();
 
   if (!file && !text) return reject("Write a message or attach a file.");
 

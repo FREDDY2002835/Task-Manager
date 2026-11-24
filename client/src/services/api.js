@@ -117,4 +117,14 @@ export const deleteDmMessage = (userId, messageId) =>
 export const markDmRead = (userId) => api.post(`/dm/${userId}/read`);
 export const getDmUnread = () => api.get("/dm/unread");
 
+// ================= Task detail + diary =================
+export const getTaskDetail = (id) => api.get(`/tasks/${id}/detail`);
+export const getDiaryMonth = (taskId, month) =>
+  api.get(`/tasks/${taskId}/diary`, { params: { month } });
+// `formData` holds: text, images (files), removeImages (JSON list of photo ids)
+export const saveDiaryDay = (taskId, date, formData, onUploadProgress) =>
+  api.put(`/tasks/${taskId}/diary/${date}`, formData, { onUploadProgress });
+export const deleteDiaryDay = (taskId, date) =>
+  api.delete(`/tasks/${taskId}/diary/${date}`);
+
 export default api;

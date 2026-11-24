@@ -1,5 +1,7 @@
 import Task from "../models/Task.js";
 import ActivityLog from "../models/ActivityLog.js";
+import { resolveProgress, isValidProgress } from "../utils/taskProgress.js";
+import { deleteDiaryForTasks } from "../utils/taskDiaryCleanup.js";
 import mongoose from "mongoose";
 
 // =======================
@@ -7,11 +9,17 @@ import mongoose from "mongoose";
 // =======================
 export const createTask = async (req, res) => {
   try {
-    const { title, description, category, priority, status, dueDate } = req.body;
+    const { title, description, category, priority, status, dueDate, progress } = req.body;
 
     if (!title) {
       return res.status(400).json({ message: "Title is required." });
     }
+
+    if (progress !== undefined && !isValidProgress(progress)) {
+      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+    }
+
+    const resolved = resolveProgress({}, { status, progress });
 
     const task = await Task.create({
       user: req.user.id,
@@ -19,7 +27,8 @@ export const createTask = async (req, res) => {
       description,
       category,
       priority,
-      status,
+      status: resolved.status,
+      progress: resolved.progress,
       dueDate,
     });
 
@@ -97,16 +106,25 @@ export const updateTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found." });
     }
 
-    const { title, description, category, priority, status, dueDate } = req.body;
+    const { title, description, category, priority, status, dueDate, progress } = req.body;
+
+    if (progress !== undefined && !isValidProgress(progress)) {
+      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+    }
 
     const previousStatus = task.status;
+    const resolved = resolveProgress(
+      { status: task.status, progress: task.progress },
+      { status, progress }
+    );
     const previousDueDate = task.dueDate ? task.dueDate.getTime() : null;
 
     if (title !== undefined) task.title = title;
     if (description !== undefined) task.description = description;
     if (category !== undefined) task.category = category;
     if (priority !== undefined) task.priority = priority;
-    if (status !== undefined) task.status = status;
+    task.status = resolved.status;
+    task.progress = resolved.progress;
     if (dueDate !== undefined) task.dueDate = dueDate;
 
     // If the due date actually changed, the old reminder (sent or not)
@@ -118,13 +136,13 @@ export const updateTask = async (req, res) => {
 
     await task.save();
 
-    if (status !== undefined && status !== previousStatus) {
+    if (resolved.status !== previousStatus) {
       await ActivityLog.create({
         user: req.user.id,
         task: task._id,
         taskTitle: task.title,
         action: "statusChanged",
-        details: `Changed status of "${task.title}" from ${previousStatus} to ${status}`,
+        details: `Changed status of "${task.title}" from ${previousStatus} to ${resolved.status}`,
       });
     } else {
       await ActivityLog.create({
@@ -154,6 +172,8 @@ export const deleteTask = async (req, res) => {
     if (!task) {
       return res.status(404).json({ message: "Task not found." });
     }
+
+    await deleteDiaryForTasks([task._id]); // its diary pages and photos
 
     await ActivityLog.create({
       user: req.user.id,

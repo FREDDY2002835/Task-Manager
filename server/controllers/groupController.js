@@ -5,6 +5,8 @@ import User from "../models/User.js";
 import ActivityLog from "../models/ActivityLog.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import { deleteGroupChat, kickFromGroupChat } from "../utils/chatCleanup.js";
+import { resolveProgress, isValidProgress } from "../utils/taskProgress.js";
+import { deleteDiaryForTasks } from "../utils/taskDiaryCleanup.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -207,6 +209,8 @@ export const deleteGroup = async (req, res) => {
     }
 
     await deleteGroupChat(result.group._id); // messages + their files
+    const groupTaskIds = await Task.find({ group: result.group._id }).distinct("_id");
+    await deleteDiaryForTasks(groupTaskIds); // diary pages + photos of its tasks
     await Task.deleteMany({ group: result.group._id });
     await Group.deleteOne({ _id: result.group._id });
 
@@ -438,8 +442,12 @@ export const createGroupTask = async (req, res) => {
     if (!result) return;
 
     const { group } = result;
-    const { title, description, category, priority, status, dueDate, assignedTo } =
+    const { title, description, category, priority, status, dueDate, assignedTo, progress } =
       req.body;
+
+    if (progress !== undefined && !isValidProgress(progress)) {
+      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+    }
 
     if (!title || !title.trim()) {
       return res.status(400).json({ message: "Title is required." });
@@ -451,6 +459,8 @@ export const createGroupTask = async (req, res) => {
         .json({ message: "You can only assign a task to a group member." });
     }
 
+    const resolved = resolveProgress({}, { status, progress });
+
     const task = await Task.create({
       user: req.user.id,
       group: group._id,
@@ -459,7 +469,8 @@ export const createGroupTask = async (req, res) => {
       description,
       category,
       priority,
-      status,
+      status: resolved.status,
+      progress: resolved.progress,
       dueDate,
     });
 
@@ -504,8 +515,12 @@ export const updateGroupTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found." });
     }
 
-    const { title, description, category, priority, status, dueDate, assignedTo } =
+    const { title, description, category, priority, status, dueDate, assignedTo, progress } =
       req.body;
+
+    if (progress !== undefined && !isValidProgress(progress)) {
+      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+    }
 
     if (assignedTo !== undefined && !isValidAssignee(group, assignedTo)) {
       return res
@@ -515,12 +530,17 @@ export const updateGroupTask = async (req, res) => {
 
     const previousStatus = task.status;
     const previousDueDate = task.dueDate ? task.dueDate.getTime() : null;
+    const resolved = resolveProgress(
+      { status: task.status, progress: task.progress },
+      { status, progress }
+    );
 
     if (title !== undefined) task.title = title;
     if (description !== undefined) task.description = description;
     if (category !== undefined) task.category = category;
     if (priority !== undefined) task.priority = priority;
-    if (status !== undefined) task.status = status;
+    task.status = resolved.status;
+    task.progress = resolved.progress;
     if (dueDate !== undefined) task.dueDate = dueDate;
     if (assignedTo !== undefined) task.assignedTo = assignedTo || null;
 
@@ -530,7 +550,7 @@ export const updateGroupTask = async (req, res) => {
 
     await task.save();
 
-    const statusChanged = status !== undefined && status !== previousStatus;
+    const statusChanged = resolved.status !== previousStatus;
 
     await ActivityLog.create({
       user: req.user.id,
@@ -538,7 +558,7 @@ export const updateGroupTask = async (req, res) => {
       taskTitle: task.title,
       action: statusChanged ? "statusChanged" : "updated",
       details: statusChanged
-        ? `Changed status of "${task.title}" from ${previousStatus} to ${status}`
+        ? `Changed status of "${task.title}" from ${previousStatus} to ${resolved.status}`
         : `Updated task "${task.title}" in group "${group.name}"`,
     });
 
@@ -583,6 +603,7 @@ export const deleteGroupTask = async (req, res) => {
     }
 
     await task.deleteOne();
+    await deleteDiaryForTasks([task._id]); // its diary pages and photos
 
     await ActivityLog.create({
       user: req.user.id,

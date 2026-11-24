@@ -10,6 +10,9 @@ import {
   useDroppable,
   pointerWithin,
 } from "@dnd-kit/core";
+import { useNavigate } from "react-router-dom";
+import ProgressBar from "../tasks/ProgressBar";
+import { taskProgress } from "../../utils/progress";
 import { FaChevronLeft, FaChevronRight, FaEdit, FaCalendarAlt } from "react-icons/fa";
 import Avatar from "../common/Avatar";
 import { resolveAssetUrl } from "../../services/api";
@@ -38,6 +41,7 @@ function dueInfo(task) {
 // What a card looks like (also used for the floating copy while dragging)
 function CardBody({ task, onMove, onEdit }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const index = COLUMNS.findIndex((c) => c.status === task.status);
   const { label, overdue } = dueInfo(task);
 
@@ -51,7 +55,9 @@ function CardBody({ task, onMove, onEdit }) {
     >
       <div className="flex items-start justify-between gap-2">
         <p
-          className={`break-words text-sm font-semibold ${
+          onClick={() => navigate(`/tasks/${task._id}`)}
+          title={task.title}
+          className={`cursor-pointer break-words text-sm font-semibold hover:underline ${
             task.status === "Done" ? "text-gray-400 line-through" : "text-white"
           }`}
         >
@@ -88,6 +94,10 @@ function CardBody({ task, onMove, onEdit }) {
             {task.assignedTo.name}
           </span>
         )}
+      </div>
+
+      <div className="mt-2.5">
+        <ProgressBar value={taskProgress(task)} compact />
       </div>
 
       {(onMove || onEdit) && (

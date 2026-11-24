@@ -18,6 +18,15 @@ const taskSchema = new mongoose.Schema(
       index: true,
     },
 
+    // How far along the task is, 0-100. Kept in step with "status" by
+    // utils/taskProgress.js (100% = Done).
+    progress: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
     // Group tasks only: the member responsible for the task.
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,

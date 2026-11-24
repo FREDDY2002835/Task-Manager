@@ -6,7 +6,10 @@ import {
   FaEdit,
   FaComments,
 } from "react-icons/fa";
+import { Link, useNavigate } from "react-router-dom";
 import { useLanguage } from "../../context/LanguageContext";
+import ProgressBar from "./ProgressBar";
+import { taskProgress } from "../../utils/progress";
 import Avatar from "../common/Avatar";
 import { resolveAssetUrl } from "../../services/api";
 
@@ -34,12 +37,17 @@ function isOverdue(task) {
 // `onDiscuss` (group pages only) adds a button that opens the group chat about this task.
 function TaskCard({ task, onEdit, onDelete, onToggleStatus, onDiscuss, canDelete = true }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const isGroupTask = Boolean(task.group);
 
   return (
     <div
-      className="rounded-2xl bg-[#162117] p-5 transition"
+      className="cursor-pointer rounded-2xl bg-[#162117] p-5 transition"
       style={{ borderWidth: 1, borderColor: "var(--primary-dark)" }}
+      // Tapping the card (but not one of its buttons) opens the task
+      onClick={(e) => {
+        if (!e.target.closest("button, a, input, select, textarea")) navigate(`/tasks/${task._id}`);
+      }}
       onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
       onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--primary-dark)")}
     >
@@ -49,7 +57,9 @@ function TaskCard({ task, onEdit, onDelete, onToggleStatus, onDiscuss, canDelete
         <div className="flex-1">
 
           <h2 className="text-lg lg:text-2xl font-semibold text-white">
-            {task.title}
+            <Link to={`/tasks/${task._id}`} className="hover:underline">
+              {task.title}
+            </Link>
           </h2>
 
           {task.description && (
@@ -92,6 +102,10 @@ function TaskCard({ task, onEdit, onDelete, onToggleStatus, onDiscuss, canDelete
           {task.status}
         </button>
 
+      </div>
+
+      <div className="mt-4">
+        <ProgressBar value={taskProgress(task)} />
       </div>
 
       {isGroupTask && (
