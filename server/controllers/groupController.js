@@ -5,7 +5,12 @@ import User from "../models/User.js";
 import ActivityLog from "../models/ActivityLog.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import { deleteGroupChat, kickFromGroupChat } from "../utils/chatCleanup.js";
-import { resolveProgress, isValidProgress } from "../utils/taskProgress.js";
+import {
+  resolveProgress,
+  resolveTaskState,
+  applyStepFlags,
+  isValidProgress,
+} from "../utils/taskProgress.js";
 import { deleteDiaryForTasks } from "../utils/taskDiaryCleanup.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -528,12 +533,16 @@ export const updateGroupTask = async (req, res) => {
         .json({ message: "You can only assign a task to a group member." });
     }
 
+    if (progress !== undefined && task.checklist.length > 0) {
+      return res.status(400).json({
+        message: "This task counts its progress from its steps. Tick or add steps instead.",
+      });
+    }
+
     const previousStatus = task.status;
     const previousDueDate = task.dueDate ? task.dueDate.getTime() : null;
-    const resolved = resolveProgress(
-      { status: task.status, progress: task.progress },
-      { status, progress }
-    );
+    const resolved = resolveTaskState(task, { status, progress });
+    if (resolved.flags) applyStepFlags(task, resolved.flags);
 
     if (title !== undefined) task.title = title;
     if (description !== undefined) task.description = description;

@@ -1,7 +1,8 @@
 // A thin progress bar with the percentage next to it.
 //   value   -> 0 to 100
+//   caption -> optional small text before the percentage, e.g. "3/5" steps
 //   compact -> an even thinner bar (for board cards)
-function ProgressBar({ value = 0, compact = false }) {
+function ProgressBar({ value = 0, caption = "", compact = false }) {
   const percent = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   const done = percent >= 100;
 
@@ -21,11 +22,12 @@ function ProgressBar({ value = 0, compact = false }) {
       </div>
 
       <span
-        className={`w-10 shrink-0 text-right text-xs tabular-nums ${
+        className={`flex shrink-0 items-baseline justify-end gap-1.5 text-xs tabular-nums ${
           done ? "text-green-400" : "text-gray-300"
         }`}
       >
-        {percent}%
+        {caption && <span className="text-gray-400">{caption}</span>}
+        <span className="min-w-[2.25rem] text-right">{percent}%</span>
       </span>
     </div>
   );

@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { FaArrowLeft, FaCalendarAlt, FaCheckCircle, FaFlag, FaUsers } from "react-icons/fa";
+import { FaArrowLeft, FaCalendarAlt, FaCheckCircle, FaFlag, FaMagic, FaUsers } from "react-icons/fa";
 import MainLayout from "../layouts/MainLayout";
 import PageTransition from "../components/PageTransition";
 import ProgressBar from "../components/tasks/ProgressBar";
+import Checklist from "../components/tasks/Checklist";
 import TaskCalendar from "../components/diary/TaskCalendar";
 import DayDiary from "../components/diary/DayDiary";
 import Avatar from "../components/common/Avatar";
 import { PRIORITY_STYLES } from "../utils/priority";
-import { taskProgress } from "../utils/progress";
+import { taskProgress, stepsCaption } from "../utils/progress";
 import { firstOfMonth, fromKey, monthKeyOf, toKey } from "../utils/calendar";
 import { useLanguage } from "../context/LanguageContext";
 import {
@@ -155,6 +156,8 @@ function TaskDetail() {
   }
 
   const progress = taskProgress(task);
+  const steps = task.checklist ?? [];
+  const hasSteps = steps.length > 0; // with steps, the percentage counts itself
   const shown = draft ?? progress;
   const dueKey = task.dueDate ? toKey(new Date(task.dueDate)) : "";
   const overdue = Boolean(task.dueDate) && task.status !== "Done" && new Date(task.dueDate) < new Date();
@@ -246,8 +249,20 @@ function TaskDetail() {
           <section className="space-y-4 rounded-2xl bg-[#162117] p-4 sm:p-6" style={cardStyle}>
             <h2 className="text-base font-semibold text-white sm:text-lg">{t("progress.title")}</h2>
 
-            <ProgressBar value={shown} />
+            <ProgressBar value={shown} caption={stepsCaption(task)} />
 
+            {hasSteps ? (
+              <p className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2.5 text-sm text-gray-300">
+                <FaMagic className="shrink-0" style={{ color: "var(--primary-light)" }} />
+                <span>
+                  {t("checklist.auto")}{" "}
+                  <span className="text-gray-400">
+                    ({t("checklist.autoDetail").replace("{done}", steps.filter((x) => x.done).length).replace("{total}", steps.length)})
+                  </span>
+                </span>
+              </p>
+            ) : (
+              <>
             <input
               type="range"
               min={0}
@@ -280,6 +295,8 @@ function TaskDetail() {
                 </button>
               ))}
             </div>
+              </>
+            )}
 
             {progressError && (
               <p className="rounded-xl border border-red-900 bg-red-500/10 px-3 py-2 text-xs text-red-400">
@@ -287,6 +304,12 @@ function TaskDetail() {
               </p>
             )}
           </section>
+
+          {/* ================= STEPS ================= */}
+          <Checklist
+            task={task}
+            onChange={(data) => setTask((prev) => ({ ...prev, ...data }))}
+          />
 
           {/* ================= CALENDAR + DIARY ================= */}
           <section className="space-y-5 rounded-2xl bg-[#162117] p-4 sm:p-6" style={cardStyle}>

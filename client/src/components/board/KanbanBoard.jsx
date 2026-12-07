@@ -12,7 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { useNavigate } from "react-router-dom";
 import ProgressBar from "../tasks/ProgressBar";
-import { taskProgress } from "../../utils/progress";
+import { taskProgress, stepsCaption } from "../../utils/progress";
 import { FaChevronLeft, FaChevronRight, FaEdit, FaCalendarAlt } from "react-icons/fa";
 import Avatar from "../common/Avatar";
 import { resolveAssetUrl } from "../../services/api";
@@ -97,7 +97,7 @@ function CardBody({ task, onMove, onEdit }) {
       </div>
 
       <div className="mt-2.5">
-        <ProgressBar value={taskProgress(task)} compact />
+        <ProgressBar value={taskProgress(task)} caption={stepsCaption(task)} compact />
       </div>
 
       {(onMove || onEdit) && (

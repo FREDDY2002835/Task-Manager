@@ -1,6 +1,11 @@
 import Task from "../models/Task.js";
 import ActivityLog from "../models/ActivityLog.js";
-import { resolveProgress, isValidProgress } from "../utils/taskProgress.js";
+import {
+  resolveProgress,
+  resolveTaskState,
+  applyStepFlags,
+  isValidProgress,
+} from "../utils/taskProgress.js";
 import { deleteDiaryForTasks } from "../utils/taskDiaryCleanup.js";
 import mongoose from "mongoose";
 
@@ -112,11 +117,15 @@ export const updateTask = async (req, res) => {
       return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
     }
 
+    if (progress !== undefined && task.checklist.length > 0) {
+      return res.status(400).json({
+        message: "This task counts its progress from its steps. Tick or add steps instead.",
+      });
+    }
+
     const previousStatus = task.status;
-    const resolved = resolveProgress(
-      { status: task.status, progress: task.progress },
-      { status, progress }
-    );
+    const resolved = resolveTaskState(task, { status, progress });
+    if (resolved.flags) applyStepFlags(task, resolved.flags);
     const previousDueDate = task.dueDate ? task.dueDate.getTime() : null;
 
     if (title !== undefined) task.title = title;

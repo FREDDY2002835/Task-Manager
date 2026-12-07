@@ -6,6 +6,11 @@ import {
   saveDiaryDay,
   deleteDiaryDay,
 } from "../controllers/taskDiaryController.js";
+import {
+  addSteps,
+  updateStep,
+  deleteStep,
+} from "../controllers/taskChecklistController.js";
 import { uploadDiaryImages } from "../middleware/diaryUpload.js";
 import { protect } from "../middleware/authMiddleware.js";
 
@@ -16,6 +21,11 @@ router.use(protect);
 
 router.get("/:taskId/detail", requireTaskAccess, getTaskDetail);
 router.get("/:taskId/diary", requireTaskAccess, getDiaryMonth);
+
+// Steps: progress counts itself from them
+router.post("/:taskId/checklist", requireTaskAccess, addSteps);
+router.patch("/:taskId/checklist/:itemId", requireTaskAccess, updateStep);
+router.delete("/:taskId/checklist/:itemId", requireTaskAccess, deleteStep);
 
 // Order matters: logged in -> may open this task -> only THEN accept photos
 router.put("/:taskId/diary/:date", requireTaskAccess, uploadDiaryImages, saveDiaryDay);

@@ -127,4 +127,13 @@ export const saveDiaryDay = (taskId, date, formData, onUploadProgress) =>
 export const deleteDiaryDay = (taskId, date) =>
   api.delete(`/tasks/${taskId}/diary/${date}`);
 
+// ================= Task steps (checklist) =================
+// "text" may hold several lines - each line becomes a step
+export const addChecklistSteps = (taskId, text) =>
+  api.post(`/tasks/${taskId}/checklist`, { text });
+export const updateChecklistStep = (taskId, stepId, data) =>
+  api.patch(`/tasks/${taskId}/checklist/${stepId}`, data);
+export const deleteChecklistStep = (taskId, stepId) =>
+  api.delete(`/tasks/${taskId}/checklist/${stepId}`);
+
 export default api;

@@ -18,6 +18,17 @@ const taskSchema = new mongoose.Schema(
       index: true,
     },
 
+    // The task's steps ("checklist"). When a task has any steps, its
+    // progress is COUNTED from them (done steps / all steps) - see
+    // utils/taskProgress.js. Without steps, progress is set by hand.
+    checklist: [
+      {
+        text: { type: String, required: true, trim: true, maxlength: 200 },
+        done: { type: Boolean, default: false },
+        doneAt: { type: Date, default: null },
+      },
+    ],
+
     // How far along the task is, 0-100. Kept in step with "status" by
     // utils/taskProgress.js (100% = Done).
     progress: {

@@ -9,7 +9,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { useLanguage } from "../../context/LanguageContext";
 import ProgressBar from "./ProgressBar";
-import { taskProgress } from "../../utils/progress";
+import { taskProgress, stepsCaption } from "../../utils/progress";
 import Avatar from "../common/Avatar";
 import { resolveAssetUrl } from "../../services/api";
 
@@ -105,7 +105,7 @@ function TaskCard({ task, onEdit, onDelete, onToggleStatus, onDiscuss, canDelete
       </div>
 
       <div className="mt-4">
-        <ProgressBar value={taskProgress(task)} />
+        <ProgressBar value={taskProgress(task)} caption={stepsCaption(task)} />
       </div>
 
       {isGroupTask && (
