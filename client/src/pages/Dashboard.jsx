@@ -27,10 +27,10 @@ function Dashboard() {
   return (
     <PageTransition>
       <MainLayout>
-      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8">
+      <div className="dashboard-page max-w-7xl mx-auto space-y-4 sm:space-y-8">
 
         {/* ================= HERO ================= */}
-        <section className="relative overflow-hidden rounded-2xl lg:rounded-3xl bg-gradient-to-r from-[#08110A] via-[#0D1F10] to-[#12351A] p-4 sm:p-8 lg:p-12">
+        <section className="dashboard-hero relative overflow-hidden rounded-2xl lg:rounded-3xl bg-gradient-to-r from-[#08110A] via-[#0D1F10] to-[#12351A] p-4 sm:p-8 lg:p-12">
 
           {/* Glow Effects */}
           <div
@@ -43,11 +43,11 @@ function Dashboard() {
           style={{ backgroundColor: "var(--primary-light)" }}
         ></div>
 
-          <div className="relative z-10 max-w-2xl">
+          <div className="dashboard-hero-content relative z-10 max-w-2xl">
 
             <div className="w-12 sm:w-20 h-1 rounded mb-3 sm:mb-6 bg-[var(--primary)]"></div>
 
-            <h1 className="text-xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-white">
+            <h1 className="dashboard-hero-title text-xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-white">
               {t("dashboard.title1")}
               <br className="hidden sm:block" />{" "}
               {t("dashboard.title2")}
@@ -55,7 +55,7 @@ function Dashboard() {
               {t("dashboard.title3")}
             </h1>
 
-            <p className="mt-2 sm:mt-6 text-sm sm:text-base lg:text-lg text-gray-300 leading-5 sm:leading-6 lg:leading-8">
+            <p className="dashboard-hero-copy mt-2 sm:mt-6 text-sm sm:text-base lg:text-lg text-gray-300 leading-5 sm:leading-6 lg:leading-8">
               {t("dashboard.welcome")}
               <br className="hidden sm:block" />{" "}
               {t("dashboard.subtitle")}
@@ -63,7 +63,7 @@ function Dashboard() {
 
             <button
               onClick={() => navigate("/tasks")}
-              className="mt-4 sm:mt-8 w-full sm:w-fit flex items-center justify-center gap-3 border border-[var(--primary)] px-6 py-2.5 sm:px-8 sm:py-4 rounded-xl text-white hover:bg-[var(--primary)] transition duration-300"
+              className="dashboard-create-button mt-4 sm:mt-8 w-full sm:w-fit flex items-center justify-center gap-3 border border-[var(--primary)] px-6 py-2.5 sm:px-8 sm:py-4 rounded-xl text-white hover:bg-[var(--primary)] transition duration-300"
             >
 
               <FaPlus />
@@ -78,7 +78,7 @@ function Dashboard() {
 
         {/* ================= STATS ================= */}
 
-        <section className="grid grid-cols-3 gap-2 sm:gap-4 md:gap-6">
+        <section className="dashboard-stats grid grid-cols-3 gap-2 sm:gap-4 md:gap-6">
 
           <div className="bg-[#162117] border border-[var(--primary-dark)] rounded-2xl p-3.5 sm:p-6 hover:-translate-y-1 transition duration-300">
 
