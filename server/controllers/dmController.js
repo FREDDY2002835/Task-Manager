@@ -146,7 +146,7 @@ export const sendDm = async (req, res) => {
 
     res.status(201).json(payload);
   } catch (error) {
-    if (req.file) await deleteMediaFile(req.file.filename);
+    if (req.file) await deleteMediaFile(req.file);
     console.error("SEND DM ERROR:", error);
     res.status(500).json({ message: error.message });
   }
@@ -177,7 +177,7 @@ export const deleteDm = async (req, res) => {
     }
 
     await message.deleteOne();
-    await deleteMediaFile(message.media?.filename);
+    await deleteMediaFile(message.media);
 
     const payload = { _id: String(message._id) };
     emitToUser(req.user.id, "dm:deleted", payload);

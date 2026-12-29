@@ -12,6 +12,8 @@ import {
   signedMediaPath,
   verifySignature,
 } from "../utils/chatMedia.js";
+import { privateCloudinaryUrl } from "../utils/cloudinary.js";
+import TaskDiary from "../models/TaskDiary.js";
 import { emitToGroup } from "../utils/socket.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -36,7 +38,7 @@ export function serializeMessage(msg) {
     taskTitle: msg.taskTitle || "",
     media: msg.media?.filename
       ? {
-          url: signedMediaPath(msg.media.filename),
+          url: signedMediaPath(msg.media),
           mimeType: msg.media.mimeType,
           size: msg.media.size,
           duration: msg.media.duration || null,
@@ -96,7 +98,7 @@ export const getMessages = async (req, res) => {
 export async function readMessageContent(req, res) {
   const file = req.file;
   const reject = async (message) => {
-    if (file) await deleteMediaFile(file.filename);
+    if (file) await deleteMediaFile(file);
     res.status(400).json({ message });
     return null;
   };
@@ -122,6 +124,10 @@ export async function readMessageContent(req, res) {
 
   const media = {
     filename: file.filename,
+    publicId: file.publicId,
+    resourceType: file.resourceType,
+    deliveryType: file.deliveryType,
+    format: file.format,
     originalName: path.basename(file.originalname || "").slice(0, 120),
     mimeType: rule.mime,
     size: file.size,
@@ -143,7 +149,7 @@ export async function readMessageContent(req, res) {
 // =======================
 export const sendMessage = async (req, res) => {
   const file = req.file;
-  const discardFile = () => (file ? deleteMediaFile(file.filename) : null);
+  const discardFile = () => (file ? deleteMediaFile(file) : null);
 
   try {
     const content = await readMessageContent(req, res);
@@ -222,7 +228,7 @@ export const deleteMessage = async (req, res) => {
     }
 
     await message.deleteOne();
-    await deleteMediaFile(message.media?.filename);
+    await deleteMediaFile(message.media);
 
     emitToGroup(req.group._id, "message:deleted", {
       _id: String(message._id),
@@ -241,7 +247,7 @@ export const deleteMessage = async (req, res) => {
 // (browsers can't attach a login header to <img>/<video>/<audio> tags).
 // sendFile handles Range requests, so video seeking works.
 // =======================
-export const serveMedia = (req, res) => {
+export const serveMedia = async (req, res) => {
   const { filename } = req.params;
   const { exp, sig } = req.query;
 
@@ -249,17 +255,35 @@ export const serveMedia = (req, res) => {
     return res.status(403).json({ message: "This link is invalid or has expired." });
   }
 
-  const absolute = filePathFor(filename);
+  try {
+    // New uploads live in Cloudinary. Look up their stored identifier rather
+    // than accepting a public_id from the request.
+    const message = await Message.findOne({ "media.filename": filename }).select("media").lean();
+    const diaryPage = message ? null : await TaskDiary.findOne({ "images.filename": filename }).select("images").lean();
+    const cloudMedia = message?.media || diaryPage?.images?.find((image) => image.filename === filename);
 
-  if (!fs.existsSync(absolute)) {
-    return res.status(404).json({ message: "File not found." });
+    if (cloudMedia?.publicId) {
+      const url = privateCloudinaryUrl(
+        cloudMedia.publicId,
+        cloudMedia.format,
+        cloudMedia.resourceType || "image",
+        30 * 60
+      );
+      res.set("Cache-Control", "private, no-store");
+      return res.redirect(302, url);
+    }
+
+    // Backward compatibility for files uploaded before the Cloudinary move.
+    const absolute = filePathFor(filename);
+    if (!fs.existsSync(absolute)) return res.status(404).json({ message: "File not found." });
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Cache-Control", "private, max-age=3600");
+    res.set("Content-Disposition", "inline");
+    res.sendFile(absolute, (err) => {
+      if (err && !res.headersSent) res.status(err.status || 404).end();
+    });
+  } catch (error) {
+    console.error("SERVE MEDIA ERROR:", error);
+    if (!res.headersSent) res.status(502).json({ message: "Could not retrieve this attachment." });
   }
-
-  res.set("X-Content-Type-Options", "nosniff");
-  res.set("Cache-Control", "private, max-age=3600");
-  res.set("Content-Disposition", "inline");
-
-  res.sendFile(absolute, (err) => {
-    if (err && !res.headersSent) res.status(err.status || 404).end();
-  });
 };

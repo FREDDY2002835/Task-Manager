@@ -23,7 +23,7 @@ router.put("/reset-password/:token", resetPassword);
 // Protected
 router.get("/me", protect, getMe);
 router.put("/me", protect, updateMe);
-router.post("/me/avatar", protect, uploadAvatar.single("avatar"), uploadUserAvatar);
+router.post("/me/avatar", protect, uploadAvatar, uploadUserAvatar);
 router.put("/change-password", protect, changePassword);
 
 export default router;

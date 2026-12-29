@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 import { sendEmail } from "../utils/sendEmail.js";
+import { deleteCloudinaryAsset } from "../utils/cloudinary.js";
 
 // =======================
 // Register User
@@ -243,39 +244,43 @@ export const updateMe = async (req, res) => {
 // =======================
 
 export const uploadUserAvatar = async (req, res) => {
+  let uploaded;
+  let saved = false;
   try {
-    if (!req.file) {
-      return res.status(400).json({ message: "No file uploaded." });
-    }
+    if (!req.file) return res.status(400).json({ message: "No file uploaded." });
+    uploaded = req.file.cloudinary;
+    if (!uploaded) return res.status(400).json({ message: "Avatar upload was not completed." });
 
     const user = await User.findById(req.user.id);
-
     if (!user) {
+      await deleteCloudinaryAsset(uploaded.public_id, "image", "upload").catch(() => {});
       return res.status(404).json({ message: "User not found." });
     }
 
-    // If the previous avatar was a locally uploaded file, remove it
-    if (user.avatar && user.avatar.startsWith("/uploads/")) {
-      const oldPath = path.join(process.cwd(), user.avatar);
-      fs.unlink(oldPath, () => {}); // best-effort, ignore errors
+    const oldAvatarPublicId = user.avatarPublicId;
+    const oldAvatarPath = user.avatar?.startsWith("/uploads/")
+      ? path.join(process.cwd(), user.avatar)
+      : null;
+
+    user.avatar = uploaded.secure_url;
+    user.avatarPublicId = uploaded.public_id;
+    await user.save();
+    saved = true;
+
+    // Only remove the old asset after the new URL has been saved successfully.
+    if (oldAvatarPublicId) {
+      await deleteCloudinaryAsset(oldAvatarPublicId, "image", "upload").catch((err) => console.error("OLD AVATAR DELETE ERROR:", err.message));
+    } else if (oldAvatarPath) {
+      fs.unlink(oldAvatarPath, () => {});
     }
 
-    const relativePath = `/uploads/avatars/${req.file.filename}`;
-    user.avatar = relativePath;
-    await user.save();
-
-    res.status(200).json({
-      message: "Avatar updated.",
-      avatar: relativePath,
-    });
+    return res.status(200).json({ message: "Avatar updated.", avatar: user.avatar });
   } catch (error) {
-    console.error("UPLOAD AVATAR ERROR:");
-    console.error(error);
-
-    res.status(500).json({
-      message: error.message,
-      error,
-    });
+    if (uploaded?.public_id && !saved) {
+      await deleteCloudinaryAsset(uploaded.public_id, "image", "upload").catch(() => {});
+    }
+    console.error("UPLOAD AVATAR ERROR:", error);
+    return res.status(500).json({ message: error.message });
   }
 };
 

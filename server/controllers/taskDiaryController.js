@@ -19,7 +19,7 @@ function isRealDate(value) {
 const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value || "");
 
 const discard = (files = []) =>
-  Promise.all(files.map((file) => deleteMediaFile(file.filename)));
+  Promise.all(files.map((file) => deleteMediaFile(file)));
 
 // ---------------------------------------------------------------
 // Route middleware: you can open a task (and its diary) if it is YOUR
@@ -94,7 +94,7 @@ function serializeEntry(entry, userId) {
     mine: String(author._id) === userId,
     images: entry.images.map((image) => ({
       id: image.filename, // used to remove the photo later
-      url: signedMediaPath(image.filename),
+      url: signedMediaPath(image),
       originalName: image.originalName,
     })),
     updatedAt: entry.updatedAt,
@@ -190,6 +190,10 @@ export const saveDiaryDay = async (req, res) => {
 
     const added = uploaded.map((file) => ({
       filename: file.filename,
+      publicId: file.publicId,
+      resourceType: file.resourceType,
+      deliveryType: file.deliveryType,
+      format: file.format,
       originalName: (file.originalname || "").slice(0, 120),
       mimeType: file.mimetype.split(";")[0],
       size: file.size,
@@ -200,7 +204,7 @@ export const saveDiaryDay = async (req, res) => {
     // Nothing left on the page -> remove it
     if (!text && images.length === 0) {
       if (entry) await entry.deleteOne();
-      await Promise.all(toRemove.map((image) => deleteMediaFile(image.filename)));
+      await Promise.all(toRemove.map((image) => deleteMediaFile(image)));
       return res.status(200).json({ deleted: true, date });
     }
 
@@ -212,7 +216,7 @@ export const saveDiaryDay = async (req, res) => {
     entry.images = images;
     await entry.save();
 
-    await Promise.all(toRemove.map((image) => deleteMediaFile(image.filename)));
+    await Promise.all(toRemove.map((image) => deleteMediaFile(image)));
     await entry.populate("author", "name avatar");
 
     res.status(200).json(serializeEntry(entry, req.user.id));
@@ -245,7 +249,7 @@ export const deleteDiaryDay = async (req, res) => {
     }
 
     await entry.deleteOne();
-    await Promise.all(entry.images.map((image) => deleteMediaFile(image.filename)));
+    await Promise.all(entry.images.map((image) => deleteMediaFile(image)));
 
     res.status(200).json({ message: "Diary page deleted." });
   } catch (error) {

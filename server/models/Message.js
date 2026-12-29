@@ -49,7 +49,11 @@ const messageSchema = new mongoose.Schema(
 
     // Present only when a file is attached.
     media: {
-      filename: String, // random name on disk (never the user's filename)
+      filename: String, // opaque media key used by the existing signed media route
+      publicId: String, // Cloudinary identifier (absent on legacy local files)
+      resourceType: String,
+      deliveryType: String,
+      format: String,
       originalName: String,
       mimeType: String,
       size: Number, // bytes

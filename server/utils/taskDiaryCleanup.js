@@ -5,10 +5,10 @@ import { deleteMediaFile } from "./chatMedia.js";
 export async function deleteDiaryForTasks(taskIds) {
   if (!taskIds || taskIds.length === 0) return;
 
-  const pages = await TaskDiary.find({ task: { $in: taskIds } }).select("images.filename");
+  const pages = await TaskDiary.find({ task: { $in: taskIds } }).select("images");
 
   await Promise.all(
-    pages.flatMap((page) => page.images.map((image) => deleteMediaFile(image.filename)))
+    pages.flatMap((page) => page.images.map((image) => deleteMediaFile(image)))
   );
 
   await TaskDiary.deleteMany({ task: { $in: taskIds } });

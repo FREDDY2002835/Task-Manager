@@ -12,9 +12,9 @@ export async function deleteGroupChat(groupId) {
   const withMedia = await Message.find({
     group: groupId,
     "media.filename": { $exists: true },
-  }).select("media.filename");
+  }).select("media");
 
-  await Promise.all(withMedia.map((m) => deleteMediaFile(m.media.filename)));
+  await Promise.all(withMedia.map((m) => deleteMediaFile(m.media)));
   await Message.deleteMany({ group: groupId });
 
   emitToGroup(groupId, "group:deleted", { groupId: String(groupId) });
