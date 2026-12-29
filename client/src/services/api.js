@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+  import.meta.env.VITE_API_URL || "https://task-manager-m2je.onrender.com/api";
 
 // The server root (without /api) - used to resolve uploaded file paths
 // like "/uploads/avatars/xyz.png" into a full, loadable URL.
