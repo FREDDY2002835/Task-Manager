@@ -4,7 +4,7 @@ import PageTransition from "../components/PageTransition";
 
 import StatsHeader from "../components/stats/StatsHeader";
 import SummaryCards from "../components/stats/SummaryCards";
-import WeeklyChart from "../components/stats/WeeklyChart";
+import WeeklyChart from "../components/stats/Weeklychart";
 import PriorityChart from "../components/stats/PriorityChart";
 import CategoryChart from "../components/stats/CategoryChart";
 import RecentActivity from "../components/stats/RecentActivity";
