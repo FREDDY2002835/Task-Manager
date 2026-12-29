@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import Group from "../models/Group.js";
 import Task from "../models/Task.js";
@@ -21,9 +22,7 @@ const MEMBER_FIELDS = "name email avatar title bio";
 // Helpers
 // ---------------------------------------------------------------
 
-// Loads a group and checks the current user belongs to it.
-// Returns { group, member } or sends the error response and returns null.
-// A non-member gets 404 (not 403) so group ids can't be probed.
+// Loads a group and checks that the current user belongs to it.
 export async function loadGroupAsMember(req, res, groupId = req.params.id) {
   if (!isValidId(groupId)) {
     res.status(404).json({ message: "Group not found." });
@@ -31,6 +30,7 @@ export async function loadGroupAsMember(req, res, groupId = req.params.id) {
   }
 
   const group = await Group.findById(groupId);
+
   const member = group?.members.find(
     (m) => m.user.toString() === req.user.id
   );
@@ -43,27 +43,46 @@ export async function loadGroupAsMember(req, res, groupId = req.params.id) {
   return { group, member };
 }
 
-// Same as above but also requires the admin role.
+// Requires the admin role.
 async function loadGroupAsAdmin(req, res) {
   const result = await loadGroupAsMember(req, res);
   if (!result) return null;
 
   if (result.member.role !== "admin") {
-    res.status(403).json({ message: "Only group admins can do that." });
+    res.status(403).json({
+      message: "Only group admins can do that.",
+    });
     return null;
   }
 
   return result;
 }
 
-const isOwner = (group, userId) => group.owner.toString() === userId;
+const isOwner = (group, userId) =>
+  group.owner.toString() === userId;
 
-// Shapes a group for the client, with populated members and the
-// current user's role.
+// Requires the actual group owner, not merely an admin.
+async function loadGroupAsOwner(req, res) {
+  const result = await loadGroupAsMember(req, res);
+  if (!result) return null;
+
+  if (!isOwner(result.group, req.user.id)) {
+    res.status(403).json({
+      message: "Only the group owner can manage group tasks.",
+    });
+    return null;
+  }
+
+  return result;
+}
+
+// Shapes a group for the client.
 async function serializeGroup(group, userId) {
   await group.populate("members.user", MEMBER_FIELDS);
 
-  const me = group.members.find((m) => m.user?._id?.toString() === userId);
+  const me = group.members.find(
+    (m) => m.user?._id?.toString() === userId
+  );
 
   return {
     _id: group._id,
@@ -73,12 +92,13 @@ async function serializeGroup(group, userId) {
     isOwner: isOwner(group, userId),
     myRole: me?.role || null,
     members: group.members
-      .filter((m) => m.user) // skip members whose account was deleted
+      .filter((m) => m.user)
       .map((m) => ({
         user: m.user,
         role: m.role,
         joinedAt: m.joinedAt,
-        isOwner: group.owner.toString() === m.user._id.toString(),
+        isOwner:
+          group.owner.toString() === m.user._id.toString(),
       })),
     createdAt: group.createdAt,
     updatedAt: group.updatedAt,
@@ -93,7 +113,9 @@ export const createGroup = async (req, res) => {
     const { name, description } = req.body;
 
     if (!name || !name.trim()) {
-      return res.status(400).json({ message: "Group name is required." });
+      return res.status(400).json({
+        message: "Group name is required.",
+      });
     }
 
     const group = await Group.create({
@@ -103,7 +125,9 @@ export const createGroup = async (req, res) => {
       members: [{ user: req.user.id, role: "admin" }],
     });
 
-    res.status(201).json(await serializeGroup(group, req.user.id));
+    res.status(201).json(
+      await serializeGroup(group, req.user.id)
+    );
   } catch (error) {
     console.error("CREATE GROUP ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -111,31 +135,42 @@ export const createGroup = async (req, res) => {
 };
 
 // =======================
-// My Groups (list)
+// My Groups
 // =======================
 export const getMyGroups = async (req, res) => {
   try {
-    const groups = await Group.find({ "members.user": req.user.id }).sort({
-      updatedAt: -1,
-    });
+    const groups = await Group.find({
+      "members.user": req.user.id,
+    }).sort({ updatedAt: -1 });
 
-    // One aggregate for all groups' task counts instead of 2 queries per group
     const counts = await Task.aggregate([
-      { $match: { group: { $in: groups.map((g) => g._id) } } },
+      {
+        $match: {
+          group: { $in: groups.map((g) => g._id) },
+        },
+      },
       {
         $group: {
           _id: "$group",
           total: { $sum: 1 },
-          done: { $sum: { $cond: [{ $eq: ["$status", "Done"] }, 1, 0] } },
+          done: {
+            $sum: {
+              $cond: [{ $eq: ["$status", "Done"] }, 1, 0],
+            },
+          },
         },
       },
     ]);
 
-    const countMap = new Map(counts.map((c) => [c._id.toString(), c]));
+    const countMap = new Map(
+      counts.map((c) => [c._id.toString(), c])
+    );
 
     const result = groups.map((g) => {
       const c = countMap.get(g._id.toString());
-      const me = g.members.find((m) => m.user.toString() === req.user.id);
+      const me = g.members.find(
+        (m) => m.user.toString() === req.user.id
+      );
 
       return {
         _id: g._id,
@@ -143,6 +178,7 @@ export const getMyGroups = async (req, res) => {
         description: g.description,
         memberCount: g.members.length,
         myRole: me?.role,
+        isOwner: isOwner(g, req.user.id),
         taskCount: c?.total || 0,
         doneCount: c?.done || 0,
         updatedAt: g.updatedAt,
@@ -157,14 +193,16 @@ export const getMyGroups = async (req, res) => {
 };
 
 // =======================
-// Get One Group (with members)
+// Get One Group
 // =======================
 export const getGroup = async (req, res) => {
   try {
     const result = await loadGroupAsMember(req, res);
     if (!result) return;
 
-    res.status(200).json(await serializeGroup(result.group, req.user.id));
+    res.status(200).json(
+      await serializeGroup(result.group, req.user.id)
+    );
   } catch (error) {
     console.error("GET GROUP ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -184,15 +222,22 @@ export const updateGroup = async (req, res) => {
 
     if (name !== undefined) {
       if (!name.trim()) {
-        return res.status(400).json({ message: "Group name is required." });
+        return res.status(400).json({
+          message: "Group name is required.",
+        });
       }
       group.name = name;
     }
-    if (description !== undefined) group.description = description;
+
+    if (description !== undefined) {
+      group.description = description;
+    }
 
     await group.save();
 
-    res.status(200).json(await serializeGroup(group, req.user.id));
+    res.status(200).json(
+      await serializeGroup(group, req.user.id)
+    );
   } catch (error) {
     console.error("UPDATE GROUP ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -200,26 +245,29 @@ export const updateGroup = async (req, res) => {
 };
 
 // =======================
-// Delete Group (owner only) - also deletes all its tasks
+// Delete Group (owner only)
 // =======================
 export const deleteGroup = async (req, res) => {
   try {
-    const result = await loadGroupAsMember(req, res);
+    const result = await loadGroupAsOwner(req, res);
     if (!result) return;
 
-    if (!isOwner(result.group, req.user.id)) {
-      return res
-        .status(403)
-        .json({ message: "Only the group owner can delete the group." });
-    }
+    const { group } = result;
 
-    await deleteGroupChat(result.group._id); // messages + their files
-    const groupTaskIds = await Task.find({ group: result.group._id }).distinct("_id");
-    await deleteDiaryForTasks(groupTaskIds); // diary pages + photos of its tasks
-    await Task.deleteMany({ group: result.group._id });
-    await Group.deleteOne({ _id: result.group._id });
+    await deleteGroupChat(group._id);
 
-    res.status(200).json({ message: "Group deleted." });
+    const groupTaskIds = await Task.find({
+      group: group._id,
+    }).distinct("_id");
+
+    await deleteDiaryForTasks(groupTaskIds);
+
+    await Task.deleteMany({ group: group._id });
+    await Group.deleteOne({ _id: group._id });
+
+    res.status(200).json({
+      message: "Group deleted.",
+    });
   } catch (error) {
     console.error("DELETE GROUP ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -227,8 +275,7 @@ export const deleteGroup = async (req, res) => {
 };
 
 // =======================
-// Add Member by email (admin)
-// The person must already have a TaskFlow account.
+// Add Member (admin)
 // =======================
 export const addMember = async (req, res) => {
   try {
@@ -239,7 +286,9 @@ export const addMember = async (req, res) => {
     const email = (req.body.email || "").trim().toLowerCase();
 
     if (!email) {
-      return res.status(400).json({ message: "Email is required." });
+      return res.status(400).json({
+        message: "Email is required.",
+      });
     }
 
     const user = await User.findOne({ email });
@@ -251,16 +300,23 @@ export const addMember = async (req, res) => {
       });
     }
 
-    if (group.members.some((m) => m.user.toString() === user._id.toString())) {
-      return res
-        .status(400)
-        .json({ message: "That person is already in this group." });
+    if (
+      group.members.some(
+        (m) => m.user.toString() === user._id.toString()
+      )
+    ) {
+      return res.status(400).json({
+        message: "That person is already in this group.",
+      });
     }
 
-    group.members.push({ user: user._id, role: "member" });
+    group.members.push({
+      user: user._id,
+      role: "member",
+    });
+
     await group.save();
 
-    // Best-effort email - never fail the request because of it
     if (user.notifications?.emailNotifications !== false) {
       sendEmail({
         to: user.email,
@@ -273,11 +329,16 @@ export const addMember = async (req, res) => {
           </div>
         `,
       }).catch((err) =>
-        console.error("Failed to send group invite email:", err.message)
+        console.error(
+          "Failed to send group invite email:",
+          err.message
+        )
       );
     }
 
-    res.status(201).json(await serializeGroup(group, req.user.id));
+    res.status(201).json(
+      await serializeGroup(group, req.user.id)
+    );
   } catch (error) {
     console.error("ADD MEMBER ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -286,8 +347,6 @@ export const addMember = async (req, res) => {
 
 // =======================
 // Remove Member / Leave Group
-// - an admin can remove anyone except the owner
-// - any member can remove themselves (leave), except the owner
 // =======================
 export const removeMember = async (req, res) => {
   try {
@@ -298,15 +357,17 @@ export const removeMember = async (req, res) => {
     const targetId = req.params.userId;
 
     if (!isValidId(targetId)) {
-      return res.status(404).json({ message: "Member not found." });
+      return res.status(404).json({
+        message: "Member not found.",
+      });
     }
 
     const isSelf = targetId === req.user.id;
 
     if (!isSelf && member.role !== "admin") {
-      return res
-        .status(403)
-        .json({ message: "Only group admins can remove other members." });
+      return res.status(403).json({
+        message: "Only group admins can remove other members.",
+      });
     }
 
     if (isOwner(group, targetId)) {
@@ -317,24 +378,31 @@ export const removeMember = async (req, res) => {
     }
 
     const before = group.members.length;
-    group.members = group.members.filter((m) => m.user.toString() !== targetId);
+
+    group.members = group.members.filter(
+      (m) => m.user.toString() !== targetId
+    );
 
     if (group.members.length === before) {
-      return res.status(404).json({ message: "Member not found." });
+      return res.status(404).json({
+        message: "Member not found.",
+      });
     }
 
     await group.save();
 
-    // Stop sending them live chat updates
     kickFromGroupChat(targetId, group._id);
 
-    // Their tasks stay in the group, but are no longer assigned to them
     await Task.updateMany(
       { group: group._id, assignedTo: targetId },
       { $set: { assignedTo: null } }
     );
 
-    res.status(200).json({ message: isSelf ? "You left the group." : "Member removed." });
+    res.status(200).json({
+      message: isSelf
+        ? "You left the group."
+        : "Member removed.",
+    });
   } catch (error) {
     console.error("REMOVE MEMBER ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -342,7 +410,7 @@ export const removeMember = async (req, res) => {
 };
 
 // =======================
-// Change a member's role (owner only)
+// Change Member Role (owner only)
 // =======================
 export const updateMemberRole = async (req, res) => {
   try {
@@ -352,20 +420,23 @@ export const updateMemberRole = async (req, res) => {
     const { group } = result;
 
     if (!isOwner(group, req.user.id)) {
-      return res
-        .status(403)
-        .json({ message: "Only the group owner can change roles." });
+      return res.status(403).json({
+        message: "Only the group owner can change roles.",
+      });
     }
 
     const { role } = req.body;
+
     if (!["admin", "member"].includes(role)) {
-      return res.status(400).json({ message: "Role must be admin or member." });
+      return res.status(400).json({
+        message: "Role must be admin or member.",
+      });
     }
 
     if (isOwner(group, req.params.userId)) {
-      return res
-        .status(400)
-        .json({ message: "The owner is always an admin." });
+      return res.status(400).json({
+        message: "The owner is always an admin.",
+      });
     }
 
     const target = group.members.find(
@@ -373,13 +444,17 @@ export const updateMemberRole = async (req, res) => {
     );
 
     if (!target) {
-      return res.status(404).json({ message: "Member not found." });
+      return res.status(404).json({
+        message: "Member not found.",
+      });
     }
 
     target.role = role;
     await group.save();
 
-    res.status(200).json(await serializeGroup(group, req.user.id));
+    res.status(200).json(
+      await serializeGroup(group, req.user.id)
+    );
   } catch (error) {
     console.error("UPDATE MEMBER ROLE ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -388,25 +463,31 @@ export const updateMemberRole = async (req, res) => {
 
 // ===============================================================
 // GROUP TASKS
+//
 // Permissions:
-//   view / create / update  -> any group member
-//   delete                  -> the task's creator or a group admin
+//   View tasks              -> any group member
+//   Create tasks            -> group owner only
+//   Update tasks            -> group owner only
+//   Change task status      -> group owner only
+//   Change task progress    -> group owner only
+//   Delete tasks            -> group owner only
 // ===============================================================
 
 const TASK_POPULATE = [
   { path: "assignedTo", select: MEMBER_FIELDS },
-  { path: "user", select: "name avatar" }, // creator
+  { path: "user", select: "name avatar" },
 ];
 
-// Returns true if assignedTo is empty or belongs to a group member.
 function isValidAssignee(group, assignedTo) {
   if (!assignedTo) return true;
-  return group.members.some((m) => m.user.toString() === String(assignedTo));
+
+  return group.members.some(
+    (m) => m.user.toString() === String(assignedTo)
+  );
 }
 
 // =======================
-// List a group's tasks
-// Supports ?status=&search=&assignedTo=me|<userId>|unassigned
+// List Group Tasks (all members)
 // =======================
 export const getGroupTasks = async (req, res) => {
   try {
@@ -417,7 +498,12 @@ export const getGroupTasks = async (req, res) => {
     const filter = { group: result.group._id };
 
     if (status) filter.status = status;
-    if (search) filter.title = { $regex: search, $options: "i" };
+    if (search) {
+      filter.title = {
+        $regex: search,
+        $options: "i",
+      };
+    }
 
     if (assignedTo === "me") {
       filter.assignedTo = req.user.id;
@@ -439,29 +525,42 @@ export const getGroupTasks = async (req, res) => {
 };
 
 // =======================
-// Create a group task
+// Create Group Task (owner only)
 // =======================
 export const createGroupTask = async (req, res) => {
   try {
-    const result = await loadGroupAsMember(req, res);
+    const result = await loadGroupAsOwner(req, res);
     if (!result) return;
 
     const { group } = result;
-    const { title, description, category, priority, status, dueDate, assignedTo, progress } =
-      req.body;
+
+    const {
+      title,
+      description,
+      category,
+      priority,
+      status,
+      dueDate,
+      assignedTo,
+      progress,
+    } = req.body;
 
     if (progress !== undefined && !isValidProgress(progress)) {
-      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+      return res.status(400).json({
+        message: "Progress must be a number from 0 to 100.",
+      });
     }
 
     if (!title || !title.trim()) {
-      return res.status(400).json({ message: "Title is required." });
+      return res.status(400).json({
+        message: "Title is required.",
+      });
     }
 
     if (!isValidAssignee(group, assignedTo)) {
-      return res
-        .status(400)
-        .json({ message: "You can only assign a task to a group member." });
+      return res.status(400).json({
+        message: "You can only assign a task to a group member.",
+      });
     }
 
     const resolved = resolveProgress({}, { status, progress });
@@ -497,65 +596,102 @@ export const createGroupTask = async (req, res) => {
 };
 
 // =======================
-// Update a group task (any member)
+// Update Group Task (owner only)
 // =======================
 export const updateGroupTask = async (req, res) => {
   try {
-    const result = await loadGroupAsMember(req, res);
+    const result = await loadGroupAsOwner(req, res);
     if (!result) return;
 
     const { group } = result;
 
     if (!isValidId(req.params.taskId)) {
-      return res.status(404).json({ message: "Task not found." });
+      return res.status(404).json({
+        message: "Task not found.",
+      });
     }
 
-    // Scoped by group, so a task id from another group never matches
     const task = await Task.findOne({
       _id: req.params.taskId,
       group: group._id,
     });
 
     if (!task) {
-      return res.status(404).json({ message: "Task not found." });
+      return res.status(404).json({
+        message: "Task not found.",
+      });
     }
 
-    const { title, description, category, priority, status, dueDate, assignedTo, progress } =
-      req.body;
+    const {
+      title,
+      description,
+      category,
+      priority,
+      status,
+      dueDate,
+      assignedTo,
+      progress,
+    } = req.body;
 
     if (progress !== undefined && !isValidProgress(progress)) {
-      return res.status(400).json({ message: "Progress must be a number from 0 to 100." });
+      return res.status(400).json({
+        message: "Progress must be a number from 0 to 100.",
+      });
     }
 
-    if (assignedTo !== undefined && !isValidAssignee(group, assignedTo)) {
-      return res
-        .status(400)
-        .json({ message: "You can only assign a task to a group member." });
+    if (
+      assignedTo !== undefined &&
+      !isValidAssignee(group, assignedTo)
+    ) {
+      return res.status(400).json({
+        message: "You can only assign a task to a group member.",
+      });
     }
 
     if (progress !== undefined && task.checklist.length > 0) {
       return res.status(400).json({
-        message: "This task counts its progress from its steps. Tick or add steps instead.",
+        message:
+          "This task counts its progress from its steps. Tick or add steps instead.",
       });
     }
 
     const previousStatus = task.status;
-    const previousDueDate = task.dueDate ? task.dueDate.getTime() : null;
-    const resolved = resolveTaskState(task, { status, progress });
-    if (resolved.flags) applyStepFlags(task, resolved.flags);
+    const previousDueDate = task.dueDate
+      ? task.dueDate.getTime()
+      : null;
+
+    const resolved = resolveTaskState(task, {
+      status,
+      progress,
+    });
+
+    if (resolved.flags) {
+      applyStepFlags(task, resolved.flags);
+    }
 
     if (title !== undefined) task.title = title;
-    if (description !== undefined) task.description = description;
+    if (description !== undefined) {
+      task.description = description;
+    }
     if (category !== undefined) task.category = category;
     if (priority !== undefined) task.priority = priority;
+
     task.status = resolved.status;
     task.progress = resolved.progress;
-    if (dueDate !== undefined) task.dueDate = dueDate;
-    if (assignedTo !== undefined) task.assignedTo = assignedTo || null;
 
-    // A new due date means a fresh reminder should fire
-    const newDueDate = task.dueDate ? task.dueDate.getTime() : null;
-    if (newDueDate !== previousDueDate) task.reminderSent = false;
+    if (dueDate !== undefined) task.dueDate = dueDate;
+
+    if (assignedTo !== undefined) {
+      task.assignedTo = assignedTo || null;
+    }
+
+    const newDueDate = task.dueDate
+      ? task.dueDate.getTime()
+      : null;
+
+    if (newDueDate !== previousDueDate) {
+      task.reminderSent = false;
+    }
 
     await task.save();
 
@@ -581,17 +717,19 @@ export const updateGroupTask = async (req, res) => {
 };
 
 // =======================
-// Delete a group task (creator or group admin)
+// Delete Group Task (owner only)
 // =======================
 export const deleteGroupTask = async (req, res) => {
   try {
-    const result = await loadGroupAsMember(req, res);
+    const result = await loadGroupAsOwner(req, res);
     if (!result) return;
 
-    const { group, member } = result;
+    const { group } = result;
 
     if (!isValidId(req.params.taskId)) {
-      return res.status(404).json({ message: "Task not found." });
+      return res.status(404).json({
+        message: "Task not found.",
+      });
     }
 
     const task = await Task.findOne({
@@ -600,19 +738,13 @@ export const deleteGroupTask = async (req, res) => {
     });
 
     if (!task) {
-      return res.status(404).json({ message: "Task not found." });
-    }
-
-    const isCreator = task.user.toString() === req.user.id;
-
-    if (!isCreator && member.role !== "admin") {
-      return res.status(403).json({
-        message: "Only the task's creator or a group admin can delete it.",
+      return res.status(404).json({
+        message: "Task not found.",
       });
     }
 
     await task.deleteOne();
-    await deleteDiaryForTasks([task._id]); // its diary pages and photos
+    await deleteDiaryForTasks([task._id]);
 
     await ActivityLog.create({
       user: req.user.id,
@@ -622,7 +754,9 @@ export const deleteGroupTask = async (req, res) => {
       details: `Deleted task "${task.title}" from group "${group.name}"`,
     });
 
-    res.status(200).json({ message: "Task deleted." });
+    res.status(200).json({
+      message: "Task deleted.",
+    });
   } catch (error) {
     console.error("DELETE GROUP TASK ERROR:", error);
     res.status(500).json({ message: error.message });
